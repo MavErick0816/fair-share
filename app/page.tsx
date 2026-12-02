@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { getCurrentUser } from '../lib/auth'
 
 const sampleChores = [
@@ -7,18 +8,15 @@ const sampleChores = [
   { task: 'Water the plants', person: 'Sam', points: 2, color: 'peach' },
 ]
 
-export default async function Home() {
+export default function Home() {
   const configured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY))
-  const user = configured ? await getCurrentUser() : null
-  const primaryHref = user ? '/dashboard' : '/signup'
-  const primaryLabel = user ? 'Go to your household' : 'Create your household'
   return <main>
     <section className="hero-section">
       <div className="hero-copy">
         <span className="eyebrow"><span className="eyebrow-dot" /> A little more harmony at home</span>
         <h1>Home feels better<br />when <em>the work is shared.</em></h1>
         <p>Fair Share helps everyone see what needs doing, split chores more evenly, and get back to enjoying the space you share.</p>
-        <div className="hero-actions"><Link href={primaryHref} className="button button-primary button-large">{primaryLabel} <span aria-hidden="true">→</span></Link><Link href="/#how-it-works" className="text-link">See how it works <span aria-hidden="true">↓</span></Link></div>
+        <div className="hero-actions"><Suspense fallback={<span className="button button-primary button-large" aria-busy="true">Loading your space…</span>}><HomepageCta configured={configured} /></Suspense><Link href="/#how-it-works" className="text-link">See how it works <span aria-hidden="true">↓</span></Link></div>
         <div className="hero-trust"><div className="avatar-stack" aria-hidden="true"><span>A</span><span>J</span><span>S</span></div><span>For roommates, partners, and families</span></div>
       </div>
       <div className="hero-visual" aria-label="Illustrative preview of a shared household chore list">
@@ -40,6 +38,13 @@ export default async function Home() {
 
     <section className="how-section" id="how-it-works"><div className="section-heading"><span className="eyebrow">Simple by design</span><h2>A home routine that works for everyone.</h2><p>Get your household on the same page in three small steps.</p></div><div className="steps-grid"><article className="step-card"><span className="step-index">01</span><div className="step-art step-art-home" aria-hidden="true"><span>⌂</span></div><h3>Make your home base</h3><p>Create a household and invite the people you live with using a simple join code.</p></article><article className="step-card"><span className="step-index">02</span><div className="step-art step-art-list" aria-hidden="true"><span>☷</span></div><h3>Add what needs doing</h3><p>Build a shared list and give each chore an effort score that reflects the work.</p></article><article className="step-card"><span className="step-index">03</span><div className="step-art step-art-spark" aria-hidden="true"><span>✳</span></div><h3>Share the load</h3><p>Assign chores fairly, check them off together, and keep the small stuff moving.</p></article></div></section>
 
-    <section className="closing-cta"><div><span className="eyebrow">Start with one shared list</span><h2>Make home feel a little lighter.</h2><p>Set up your household in a few minutes. Invite your people whenever you’re ready.</p></div><Link className="button button-light button-large" href={primaryHref}>{user ? 'Go to your household' : 'Get started for free'} <span aria-hidden="true">→</span></Link></section>
+    <section className="closing-cta"><div><span className="eyebrow">Start with one shared list</span><h2>Make home feel a little lighter.</h2><p>Set up your household in a few minutes. Invite your people whenever you’re ready.</p></div><Suspense fallback={<span className="button button-light button-large" aria-busy="true">Loading…</span>}><HomepageCta configured={configured} closing /></Suspense></section>
   </main>
+}
+
+async function HomepageCta({ configured, closing = false }: { configured: boolean; closing?: boolean }) {
+  const user = configured ? await getCurrentUser() : null
+  const href = user ? '/dashboard' : '/signup'
+  const label = user ? 'Go to your household' : closing ? 'Get started for free' : 'Create your household'
+  return <Link className={`button ${closing ? 'button-light' : 'button-primary'} button-large`} href={href}>{label} <span aria-hidden="true">→</span></Link>
 }
