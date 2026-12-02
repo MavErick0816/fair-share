@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient } from '../node_modules/.prisma/fair-share-client'
 
 const globalForPrisma = global as unknown as { prisma: PrismaClient }
 

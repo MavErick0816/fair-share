@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fair Share
 
-## Getting Started
+Fair Share helps a household share chores, balance effort, and keep everyone in the loop.
 
-First, run the development server:
+## Run it locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Install dependencies with `npm install`.
+2. Keep the existing `DATABASE_URL` and `DIRECT_URL` values in your private `.env` file. They connect Prisma to the current Postgres database.
+3. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project settings. A legacy anon key can be used as `NEXT_PUBLIC_SUPABASE_ANON_KEY` if that is what your project provides.
+4. In Supabase Auth URL configuration, allow the local callback URLs you use, such as `http://localhost:3000/auth/callback` and `http://localhost:3001/auth/callback`.
+5. Generate the Prisma client with `npx prisma generate`.
+6. Apply the household schema migration to the configured database with `npx prisma migrate deploy`.
+7. Start the app with `npm run dev` and open the local address printed in the terminal.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The migration adds household membership and household ownership to the existing chore data model. Review the target database before applying it. Legacy chores remain in the database without a household and are not shown in new household boards.
 
 ## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Set `DATABASE_URL`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the Vercel project's environment settings. Add the deployed site's `/auth/callback` URL to Supabase Auth's allowed redirect URLs, then deploy the current branch.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Product notes
+
+- The homepage's household board is an illustrative sample, not user research.
+- Household members join using a 12-character invite code.
+- Chore lists, assignments, completions, and household membership are private to the authenticated household in the application layer.

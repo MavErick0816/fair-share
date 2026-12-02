@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/fair-share-client"
 }
 
 datasource db {
@@ -9,23 +10,56 @@ datasource db {
 }
 
 model User {
-  id          String            @id @default(uuid())
-  name        String
-  assignments ChoreAssignment[]
+  id              String            @id @default(uuid())
+  name            String
+  email           String?           @unique
+  memberships     HouseholdMember[]
+  assignments     ChoreAssignment[]
+  ownedHouseholds Household[]       @relation("HouseholdOwner")
+}
+
+model Household {
+  id         String            @id @default(uuid())
+  name       String
+  inviteCode String            @unique
+  ownerId    String
+  createdAt  DateTime          @default(now())
+  owner      User              @relation("HouseholdOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members    HouseholdMember[]
+  chores     Chore[]
+}
+
+model HouseholdMember {
+  householdId String
+  userId      String
+  role        String    @default("member")
+  joinedAt    DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([householdId, userId])
+  @@index([userId])
 }
 
 model Chore {
   id           String            @id @default(uuid())
   title        String
-  effort_score Int               
+  effort_score Int
+  householdId  String?
+  household    Household?        @relation(fields: [householdId], references: [id], onDelete: Cascade)
   assignments  ChoreAssignment[]
+
+  @@index([householdId])
 }
 
 model ChoreAssignment {
-  id          String   @id @default(uuid())
+  id          String  @id @default(uuid())
   choreId     String
   userId      String
-  isCompleted Boolean  @default(false)
-  user        User     @relation(fields: [userId], references: [id])
-  chore       Chore    @relation(fields: [choreId], references: [id])
+  isCompleted Boolean @default(false)
+  user        User    @relation(fields: [userId], references: [id])
+  chore       Chore   @relation(fields: [choreId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([choreId])
 }
