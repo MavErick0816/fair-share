@@ -59,6 +59,45 @@ export async function deleteHousehold(formData: FormData) {
   redirect('/settings?deleted=1')
 }
 
+export async function leaveHousehold(formData: FormData) {
+  const user = await requireUser()
+  const householdId = String(formData.get('householdId') ?? '')
+  const newOwnerId = String(formData.get('newOwnerId') ?? '')
+  const confirmed = formData.get('confirmLeave') === 'yes'
+  const membership = await prisma.householdMember.findUnique({
+    where: { householdId_userId: { householdId, userId: user.id } },
+    include: { household: { select: { ownerId: true } } },
+  })
+  if (!membership) redirect('/settings?leave=unavailable')
+  if (!confirmed) redirect(`/settings/leave-household?household=${householdId}&confirm=required`)
+
+  if (membership.role === 'owner') {
+    if (membership.household.ownerId !== user.id) redirect('/settings?leave=unavailable')
+    const nextOwner = await prisma.householdMember.findFirst({ where: { householdId, userId: newOwnerId } })
+    if (!nextOwner || nextOwner.userId === user.id) redirect(`/settings/leave-household?household=${householdId}&successor=required`)
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (membership.role === 'owner') {
+      await tx.household.update({ where: { id: householdId, ownerId: user.id }, data: { ownerId: newOwnerId } })
+      await tx.householdMember.update({ where: { householdId_userId: { householdId, userId: newOwnerId } }, data: { role: 'owner' } })
+    }
+    const chores = await tx.chore.findMany({ where: { householdId }, select: { id: true, frequency: true } })
+    if (chores.length) {
+      await tx.choreAssignment.deleteMany({
+        where: { userId: user.id, OR: chores.map((chore) => ({ choreId: chore.id, periodKey: chorePeriodKey(chore.frequency) })) },
+      })
+    }
+    await tx.householdMember.delete({ where: { householdId_userId: { householdId, userId: user.id } } })
+  })
+
+  revalidatePath('/dashboard')
+  revalidatePath('/settings')
+  revalidatePath('/schedule')
+  revalidatePath('/chat')
+  redirect('/settings?left=1')
+}
+
 export async function addChore(formData: FormData) {
   const user = await requireUser()
   const householdId = String(formData.get('householdId') ?? '')
