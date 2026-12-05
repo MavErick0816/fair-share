@@ -40,6 +40,25 @@ export async function joinHousehold(formData: FormData) {
   redirect(`/dashboard?household=${household.id}`)
 }
 
+export async function deleteHousehold(formData: FormData) {
+  const user = await requireUser()
+  const householdId = String(formData.get('householdId') ?? '')
+  const confirmed = formData.get('confirmDelete') === 'yes'
+  const household = await prisma.household.findFirst({
+    where: { id: householdId, ownerId: user.id, members: { some: { userId: user.id, role: 'owner' } } },
+    select: { id: true },
+  })
+  if (!household) redirect('/settings?delete=unavailable')
+  if (!confirmed) redirect(`/settings/delete-household?household=${household.id}&confirm=required`)
+
+  await prisma.household.delete({ where: { id: household.id } })
+  revalidatePath('/dashboard')
+  revalidatePath('/settings')
+  revalidatePath('/schedule')
+  revalidatePath('/chat')
+  redirect('/settings?deleted=1')
+}
+
 export async function addChore(formData: FormData) {
   const user = await requireUser()
   const householdId = String(formData.get('householdId') ?? '')
