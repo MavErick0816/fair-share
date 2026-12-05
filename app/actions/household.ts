@@ -66,6 +66,10 @@ export async function assignChore(formData: FormData) {
   const choreId = String(formData.get('choreId') ?? '')
   const assigneeId = String(formData.get('assigneeId') ?? '')
   await verifyMember(householdId, user.id)
+  if (!assigneeId) {
+    revalidatePath('/dashboard')
+    redirect(`/dashboard?household=${householdId}&assign=missing-member`)
+  }
   await verifyMember(householdId, assigneeId)
   const chore = await prisma.chore.findFirst({ where: { id: choreId, householdId }, select: { id: true, frequency: true } })
   if (!chore) throw new Error('That chore is not part of this household.')

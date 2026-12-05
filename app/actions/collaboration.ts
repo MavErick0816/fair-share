@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { prisma } from '../../lib/prisma'
 import { requireUser } from '../../lib/auth'
 import { chorePeriodKey } from '../../lib/chore-period'
@@ -24,26 +25,27 @@ export async function proposeChoreTrade(formData: FormData) {
   const offeredAssignmentId = String(formData.get('offeredAssignmentId') ?? '')
   const requestedAssignmentId = String(formData.get('requestedAssignmentId') ?? '')
   await verifyMember(householdId, user.id)
-  if (!offeredAssignmentId || !requestedAssignmentId || offeredAssignmentId === requestedAssignmentId) throw new Error('Choose a different chore to trade for.')
+  if (!offeredAssignmentId || !requestedAssignmentId || offeredAssignmentId === requestedAssignmentId) redirect(`/dashboard?household=${householdId}&trade=invalid`)
 
   const [offered, requested] = await Promise.all([
     prisma.choreAssignment.findFirst({ where: { id: offeredAssignmentId, userId: user.id, chore: { householdId } }, include: { chore: true } }),
     prisma.choreAssignment.findFirst({ where: { id: requestedAssignmentId, chore: { householdId } }, include: { chore: true } }),
   ])
-  if (!offered || !requested || requested.userId === user.id) throw new Error('Both chores must be assigned to different household members.')
-  if (offered.isCompleted || requested.isCompleted || offered.periodKey !== chorePeriodKey(offered.chore.frequency) || requested.periodKey !== chorePeriodKey(requested.chore.frequency)) throw new Error('Only current, unfinished chores can be traded.')
-  await verifyMember(householdId, requested.userId)
+  if (!offered || !requested || requested.userId === user.id || offered.isCompleted || requested.isCompleted || offered.periodKey !== chorePeriodKey(offered.chore.frequency) || requested.periodKey !== chorePeriodKey(requested.chore.frequency)) redirect(`/dashboard?household=${householdId}&trade=unavailable`)
+  const recipientMembership = await prisma.householdMember.findUnique({ where: { householdId_userId: { householdId, userId: requested.userId } }, select: { userId: true } })
+  if (!recipientMembership) redirect(`/dashboard?household=${householdId}&trade=unavailable`)
 
   const openRequest = await prisma.choreTradeRequest.findFirst({
     where: { householdId, status: 'pending', OR: [{ offeredAssignmentId: { in: [offered.id, requested.id] } }, { requestedAssignmentId: { in: [offered.id, requested.id] } }] },
   })
-  if (openRequest) throw new Error('One of those chores is already part of a pending trade.')
+  if (openRequest) redirect(`/dashboard?household=${householdId}&trade=already-pending`)
 
   await prisma.choreTradeRequest.create({ data: {
     householdId, proposerId: user.id, recipientId: requested.userId,
     offeredAssignmentId: offered.id, requestedAssignmentId: requested.id,
   } })
   refreshCollaboration(householdId)
+  redirect(`/dashboard?household=${householdId}&trade=sent`)
 }
 
 export async function respondToChoreTrade(formData: FormData) {
