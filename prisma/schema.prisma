@@ -10,13 +10,18 @@ datasource db {
 }
 
 model User {
-  id              String            @id @default(uuid())
-  name            String
-  email           String?           @unique
-  memberships     HouseholdMember[]
-  assignments     ChoreAssignment[]
-  ownedHouseholds Household[]       @relation("HouseholdOwner")
-  feedback        Feedback[]
+  id                    String              @id @default(uuid())
+  name                  String
+  email                 String?             @unique
+  memberships           HouseholdMember[]
+  assignments           ChoreAssignment[]
+  ownedHouseholds       Household[]         @relation("HouseholdOwner")
+  feedback              Feedback[]
+  sentTradeRequests     ChoreTradeRequest[] @relation("TradeProposer")
+  receivedTradeRequests ChoreTradeRequest[] @relation("TradeRecipient")
+  choreEditProposals    ChoreEditProposal[] @relation("EditProposer")
+  choreEditVotes        ChoreEditVote[]
+  householdMessages     HouseholdMessage[]
 }
 
 model Feedback {
@@ -31,14 +36,17 @@ model Feedback {
 }
 
 model Household {
-  id         String            @id @default(uuid())
-  name       String
-  inviteCode String            @unique
-  ownerId    String
-  createdAt  DateTime          @default(now())
-  owner      User              @relation("HouseholdOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  members    HouseholdMember[]
-  chores     Chore[]
+  id            String              @id @default(uuid())
+  name          String
+  inviteCode    String              @unique
+  ownerId       String
+  createdAt     DateTime            @default(now())
+  owner         User                @relation("HouseholdOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members       HouseholdMember[]
+  chores        Chore[]
+  tradeRequests ChoreTradeRequest[]
+  editProposals ChoreEditProposal[]
+  messages      HouseholdMessage[]
 }
 
 model HouseholdMember {
@@ -54,28 +62,96 @@ model HouseholdMember {
 }
 
 model Chore {
-  id           String            @id @default(uuid())
-  title        String
-  description  String            @default("")
-  frequency    String            @default("weekly")
-  effort_score Int
-  householdId  String?
-  household    Household?        @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  assignments  ChoreAssignment[]
+  id            String              @id @default(uuid())
+  title         String
+  description   String              @default("")
+  frequency     String              @default("weekly")
+  effort_score  Int
+  householdId   String?
+  household     Household?          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  assignments   ChoreAssignment[]
+  editProposals ChoreEditProposal[]
 
   @@index([householdId])
 }
 
 model ChoreAssignment {
-  id          String  @id @default(uuid())
-  choreId     String
-  userId      String
-  periodKey   String  @default("legacy")
-  isCompleted Boolean @default(false)
-  user        User    @relation(fields: [userId], references: [id])
-  chore       Chore   @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  id                String              @id @default(uuid())
+  choreId           String
+  userId            String
+  periodKey         String              @default("legacy")
+  isCompleted       Boolean             @default(false)
+  user              User                @relation(fields: [userId], references: [id])
+  chore             Chore               @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  offeredInTrades   ChoreTradeRequest[] @relation("TradeOffered")
+  requestedInTrades ChoreTradeRequest[] @relation("TradeRequested")
 
+  @@unique([choreId, periodKey])
   @@index([userId])
   @@index([choreId])
-  @@unique([choreId, periodKey])
+}
+
+model ChoreTradeRequest {
+  id                    String          @id @default(uuid())
+  householdId           String
+  proposerId            String
+  recipientId           String
+  offeredAssignmentId   String
+  requestedAssignmentId String
+  status                String          @default("pending")
+  createdAt             DateTime        @default(now())
+  respondedAt           DateTime?
+  household             Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  proposer              User            @relation("TradeProposer", fields: [proposerId], references: [id], onDelete: Cascade)
+  recipient             User            @relation("TradeRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  offeredAssignment     ChoreAssignment @relation("TradeOffered", fields: [offeredAssignmentId], references: [id], onDelete: Cascade)
+  requestedAssignment   ChoreAssignment @relation("TradeRequested", fields: [requestedAssignmentId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, status, createdAt])
+  @@index([recipientId, status])
+}
+
+model ChoreEditProposal {
+  id                  String          @id @default(uuid())
+  householdId         String
+  choreId             String
+  proposerId          String
+  proposedTitle       String
+  proposedDescription String
+  proposedFrequency   String
+  proposedEffortScore Int
+  status              String          @default("pending")
+  createdAt           DateTime        @default(now())
+  household           Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  chore               Chore           @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  proposer            User            @relation("EditProposer", fields: [proposerId], references: [id], onDelete: Cascade)
+  votes               ChoreEditVote[]
+
+  @@index([householdId, status, createdAt])
+  @@index([choreId, status])
+}
+
+model ChoreEditVote {
+  id         String            @id @default(uuid())
+  proposalId String
+  userId     String
+  approved   Boolean
+  createdAt  DateTime          @default(now())
+  proposal   ChoreEditProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([proposalId, userId])
+  @@index([userId])
+}
+
+model HouseholdMessage {
+  id          String    @id @default(uuid())
+  householdId String
+  userId      String
+  body        String
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, createdAt])
 }

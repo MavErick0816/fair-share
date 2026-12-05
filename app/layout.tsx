@@ -31,6 +31,6 @@ async function SiteNavigation() {
   const configured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY))
   const user = configured ? await getCurrentUser() : null
   return <nav className="site-nav" aria-label="Main navigation">
-    {user ? <><Link href="/dashboard">My household</Link><Link href="/schedule">Schedule</Link><Link href="/settings">Settings</Link><Link className="button button-outline nav-feedback" href="/feedback">Send feedback</Link><form action={signOut}><button className="nav-signout" type="submit">Sign out</button></form></> : <><Link href="/#how-it-works">How it works</Link><Link href="/#benefits">Why Fair Share</Link><Link className="nav-login" href="/login">Sign in</Link><Link className="button button-primary nav-cta" href="/signup">Get started</Link></>}
+    {user ? <><Link href="/dashboard">My household</Link><Link href="/schedule">Schedule</Link><Link href="/chat">Group chat</Link><Link href="/settings">Settings</Link><Link className="button button-outline nav-feedback" href="/feedback">Send feedback</Link><form action={signOut}><button className="nav-signout" type="submit">Sign out</button></form></> : <><Link href="/#how-it-works">How it works</Link><Link href="/#benefits">Why Fair Share</Link><Link className="nav-login" href="/login">Sign in</Link><Link className="button button-primary nav-cta" href="/signup">Get started</Link></>}
   </nav>
 }
