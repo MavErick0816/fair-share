@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { prisma } from '../../lib/prisma'
 import { requireUser } from '../../lib/auth'
+import { chorePeriodKey } from '../../lib/chore-period'
 
 async function verifyMember(householdId: string, userId: string) {
   if (!householdId) throw new Error('Choose a household first.')
@@ -43,16 +44,20 @@ export async function addChore(formData: FormData) {
   const user = await requireUser()
   const householdId = String(formData.get('householdId') ?? '')
   const title = String(formData.get('title') ?? '').trim()
+  const description = String(formData.get('description') ?? '').trim()
   const effortScore = Number(formData.get('effortScore'))
+  const frequency = String(formData.get('frequency') ?? '')
   await verifyMember(householdId, user.id)
-  if (!title || title.length > 100 || !Number.isInteger(effortScore) || effortScore < 1 || effortScore > 5) return
-  const chore = await prisma.chore.create({ data: { title, effort_score: effortScore, householdId } })
+  if (!title || title.length > 100 || !description || description.length > 1000 || !Number.isInteger(effortScore) || effortScore < 1 || effortScore > 5 || !['daily', 'weekly'].includes(frequency)) return
   const assignTo = String(formData.get('assignTo') ?? '')
+  if (assignTo) await verifyMember(householdId, assignTo)
+  const chore = await prisma.chore.create({ data: { title, description, frequency, effort_score: effortScore, householdId } })
   if (assignTo) {
-    await verifyMember(householdId, assignTo)
-    await prisma.choreAssignment.create({ data: { choreId: chore.id, userId: assignTo } })
+    await prisma.choreAssignment.create({ data: { choreId: chore.id, userId: assignTo, periodKey: chorePeriodKey(frequency) } })
   }
   revalidatePath('/dashboard')
+  revalidatePath('/schedule')
+  redirect(`/dashboard?household=${householdId}`)
 }
 
 export async function assignChore(formData: FormData) {
@@ -62,13 +67,16 @@ export async function assignChore(formData: FormData) {
   const assigneeId = String(formData.get('assigneeId') ?? '')
   await verifyMember(householdId, user.id)
   await verifyMember(householdId, assigneeId)
-  const chore = await prisma.chore.findFirst({ where: { id: choreId, householdId }, select: { id: true } })
+  const chore = await prisma.chore.findFirst({ where: { id: choreId, householdId }, select: { id: true, frequency: true } })
   if (!chore) throw new Error('That chore is not part of this household.')
-  await prisma.$transaction([
-    prisma.choreAssignment.deleteMany({ where: { choreId } }),
-    prisma.choreAssignment.create({ data: { choreId, userId: assigneeId } }),
-  ])
+  const periodKey = chorePeriodKey(chore.frequency)
+  await prisma.choreAssignment.upsert({
+    where: { choreId_periodKey: { choreId, periodKey } },
+    create: { choreId, userId: assigneeId, periodKey },
+    update: { userId: assigneeId, isCompleted: false },
+  })
   revalidatePath('/dashboard')
+  revalidatePath('/schedule')
 }
 
 export async function toggleChore(formData: FormData) {
@@ -78,9 +86,9 @@ export async function toggleChore(formData: FormData) {
   await verifyMember(householdId, user.id)
   const assignment = await prisma.choreAssignment.findFirst({
     where: { id: assignmentId, chore: { householdId } },
-    select: { id: true, isCompleted: true },
+    select: { id: true, isCompleted: true, periodKey: true, chore: { select: { frequency: true } } },
   })
-  if (!assignment) return
+  if (!assignment || assignment.periodKey !== chorePeriodKey(assignment.chore.frequency)) return
   await prisma.choreAssignment.update({ where: { id: assignment.id }, data: { isCompleted: !assignment.isCompleted } })
   revalidatePath('/dashboard')
 }
@@ -92,6 +100,7 @@ export async function deleteChore(formData: FormData) {
   await verifyMember(householdId, user.id)
   await prisma.chore.deleteMany({ where: { id: choreId, householdId } })
   revalidatePath('/dashboard')
+  revalidatePath('/schedule')
 }
 
 export async function autoAssignChores(formData: FormData) {
@@ -100,7 +109,7 @@ export async function autoAssignChores(formData: FormData) {
   await verifyMember(householdId, user.id)
   const [members, chores] = await Promise.all([
     prisma.householdMember.findMany({ where: { householdId } }),
-    prisma.chore.findMany({ where: { householdId }, include: { assignments: true } }),
+    prisma.chore.findMany({ where: { householdId }, include: { assignments: { where: { periodKey: { in: ['daily', 'weekly'].map((frequency) => chorePeriodKey(frequency)) } } } } }),
   ])
   if (!members.length) return
   const loads = members.map((member) => ({
@@ -111,8 +120,24 @@ export async function autoAssignChores(formData: FormData) {
   for (const chore of unassignedChores) {
     loads.sort((a, b) => a.effort - b.effort)
     const lightest = loads[0]
-    await prisma.choreAssignment.create({ data: { choreId: chore.id, userId: lightest.userId } })
+    await prisma.choreAssignment.create({ data: { choreId: chore.id, userId: lightest.userId, periodKey: chorePeriodKey(chore.frequency) } })
     lightest.effort += chore.effort_score
   }
   revalidatePath('/dashboard')
+  revalidatePath('/schedule')
+}
+
+export async function clearAssignments(formData: FormData) {
+  const user = await requireUser()
+  const householdId = String(formData.get('householdId') ?? '')
+  await verifyMember(householdId, user.id)
+  const chores = await prisma.chore.findMany({ where: { householdId }, select: { id: true, frequency: true } })
+  if (chores.length) {
+    await prisma.choreAssignment.deleteMany({
+      where: { OR: chores.map((chore) => ({ choreId: chore.id, periodKey: chorePeriodKey(chore.frequency) })) },
+    })
+  }
+  revalidatePath('/dashboard')
+  revalidatePath('/schedule')
+  redirect(`/dashboard?household=${householdId}&cleared=1`)
 }

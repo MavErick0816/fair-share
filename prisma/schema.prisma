@@ -56,6 +56,8 @@ model HouseholdMember {
 model Chore {
   id           String            @id @default(uuid())
   title        String
+  description  String            @default("")
+  frequency    String            @default("weekly")
   effort_score Int
   householdId  String?
   household    Household?        @relation(fields: [householdId], references: [id], onDelete: Cascade)
@@ -68,10 +70,12 @@ model ChoreAssignment {
   id          String  @id @default(uuid())
   choreId     String
   userId      String
+  periodKey   String  @default("legacy")
   isCompleted Boolean @default(false)
   user        User    @relation(fields: [userId], references: [id])
   chore       Chore   @relation(fields: [choreId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([choreId])
+  @@unique([choreId, periodKey])
 }
